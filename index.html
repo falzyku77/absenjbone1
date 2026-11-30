@@ -1,6 +1,92 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Masuk · Absensi Kehadiran</title><link rel="icon" href="/shared/img/logo.jpg">
-<link rel="stylesheet" href="/login/css/login.css"></head><body><form class="box" id="f"><img src="/shared/img/logo.jpg" alt="Logo SMK Jakarta Barat 1" width="88" height="86" style="display:block;margin:0 auto 12px"><h1>Absensi Kehadiran Siswa</h1><p>SMK Jakarta Barat 1 · Admin, OSIS, Guru, atau Siswa</p><div id="e"></div>
-<label>Username <small>(siswa: kode kartu)</small><input name="username" autocomplete="username" autocapitalize="none" required autofocus></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Masuk</button></form>
-<footer class="copy">&copy; @copyright rifaladitia &middot; 081312327972</footer>
-<script src="/login/js/login.js"></script></body></html>
+<script type="module">
+  import { supabase } from './supabase-config.js';
+  import { signInWithUsernameOrEmail } from './auth.js';
+
+  const ROLE_REDIRECTS = {
+    admin: './public/admin/index.html',
+    kesiswaan: './public/kesiswaan/index.html',
+    guru: './public/guru/index.html',
+    walas: './public/walas/index.html',
+    petugas: './public/admin/index.html',
+    osis: './public/admin/index.html',
+    siswa: './public/siswa/index.html'
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.querySelector('form');
+    if (!form) return;
+
+    const inputs = form.querySelectorAll('input');
+    const userInput = inputs[0];
+    const passInput = inputs[1];
+
+    let msgBox = document.getElementById('loginMessage');
+    if (!msgBox) {
+      msgBox = document.createElement('p');
+      msgBox.id = 'loginMessage';
+      msgBox.style.cssText = 'margin-top:12px;font-size:13px;text-align:center;color:#dc2626;';
+      form.appendChild(msgBox);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msgBox.style.color = '#374151';
+      msgBox.textContent = 'Memeriksa akun...';
+
+      const identifier = (userInput?.value || '').trim();
+      const password = (passInput?.value || '').trim();
+
+      if (!identifier || !password) {
+        msgBox.style.color = '#dc2626';
+        msgBox.textContent = 'Username / kode kartu dan password wajib diisi.';
+        return;
+      }
+
+      // 1. Login Admin / Kesiswaan / Guru / Walas via Supabase Auth + profiles
+      const authRes = await signInWithUsernameOrEmail(identifier, password);
+      if (!authRes?.error && authRes?.data?.user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authRes.data.user.id)
+          .maybeSingle();
+
+        const role = (profile?.role || 'admin').toLowerCase();
+        localStorage.setItem('jb1_session', JSON.stringify({
+          type: 'staff',
+          user: authRes.data.user,
+          profile: profile || { username: identifier, role }
+        }));
+
+        msgBox.style.color = '#16a34a';
+        msgBox.textContent = 'Login berhasil! Mengalihkan...';
+        window.location.href = ROLE_REDIRECTS[role] || './public/admin/index.html';
+        return;
+      }
+
+      // 2. Login Siswa memakai kode kartu (atau NIS/NISN) di tabel siswa
+      const { data: siswa, error: siswaErr } = await supabase
+        .from('siswa')
+        .select('*')
+        .or(`kode_kartu.eq.${identifier},nis.eq.${identifier},nisn.eq.${identifier}`)
+        .maybeSingle();
+
+      if (siswa && !siswaErr) {
+        const validPass = String(siswa.password || siswa.kode_kartu || siswa.nis || '');
+        if (password === validPass) {
+          localStorage.setItem('jb1_session', JSON.stringify({
+            type: 'siswa',
+            siswa
+          }));
+          msgBox.style.color = '#16a34a';
+          msgBox.textContent = `Selamat datang, ${siswa.nama || siswa.nama_siswa || identifier}!`;
+          window.location.href = './public/siswa/index.html';
+          return;
+        }
+      }
+
+      msgBox.style.color = '#dc2626';
+      msgBox.textContent = 'Username / kode kartu atau password tidak cocok.';
+    });
+  });
+</script>
