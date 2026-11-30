@@ -6,6 +6,27 @@ export async function signInWithEmail(email, password) {
   return data;
 }
 
+export async function signInWithUsernameOrEmail(identifier, password) {
+  const value = String(identifier || '').trim();
+  if (!value) throw new Error('Username atau email wajib diisi.');
+
+  if (value.includes('@')) {
+    return signInWithEmail(value, password);
+  }
+
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('email')
+    .eq('username', value.toLowerCase())
+    .single();
+
+  if (error || !profile?.email) {
+    throw new Error('Akun dengan username tersebut tidak ditemukan.');
+  }
+
+  return signInWithEmail(profile.email, password);
+}
+
 export async function signOut() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
