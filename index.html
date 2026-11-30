@@ -153,6 +153,37 @@
       siswa: './public/siswa/index.html'
     };
 
+    function parseJsonSafe(val) {
+      if (!val) return {};
+      if (typeof val === 'object') return val;
+      try {
+        return JSON.parse(val);
+      } catch {
+        return {};
+      }
+    }
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function verifyCredential(password, storedObj = {}, plainFallback = '') {
+      const hash = String(storedObj.hash || plainFallback || '');
+      const salt = String(storedObj.salt || '');
+      const plain = String(storedObj.password || storedObj.pin || plainFallback || '');
+
+      if (plain && password === plain) return true;
+      if (!hash) return false;
+
+      const hex = await sha256Hex(password);
+      if (hash === hex) return true;
+      if (salt && hash === (await sha256Hex(`${salt}:${password}`))) return true;
+      if (salt && hash === (await sha256Hex(`${password}${salt}`))) return true;
+
+      return false;
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       const form = document.getElementById('loginForm');
       const userInput = document.getElementById('usernameInput');
@@ -179,7 +210,33 @@
         }
 
         try {
-          // 1. Cek login Admin / Kesiswaan / Guru / Walas via Supabase Auth + profiles
+          // 1. Cek tabel public.akun (Admin, OSIS, Guru, Kesiswaan, Walas)
+          const { data: akun } = await supabase
+            .from('akun')
+            .select('*')
+            .ilike('username', identifier)
+            .maybeSingle();
+
+          if (akun) {
+            const akunData = parseJsonSafe(akun.data);
+            const ok = await verifyCredential(password, akunData, akun.password);
+            if (ok) {
+              const role = String(akun.peran || 'admin').toLowerCase();
+              localStorage.setItem('jb1_session', JSON.stringify({
+                type: 'staff',
+                username: akun.username,
+                nama: akun.nama || akun.username,
+                peran: role,
+                data: akunData
+              }));
+              msgBox.style.color = '#16a34a';
+              msgBox.textContent = `Selamat datang, ${akun.nama || akun.username}!`;
+              window.location.href = ROLE_REDIRECTS[role] || './public/admin/index.html';
+              return;
+            }
+          }
+
+          // 2. Cek Supabase Auth + profiles (cadangan akun Auth)
           const authRes = await signInWithUsernameOrEmail(identifier, password);
           if (!authRes?.error && authRes?.data?.user) {
             const { data: profile } = await supabase
@@ -188,7 +245,7 @@
               .eq('id', authRes.data.user.id)
               .maybeSingle();
 
-            const role = (profile?.role || 'admin').toLowerCase();
+            const role = String(profile?.role || 'admin').toLowerCase();
             localStorage.setItem('jb1_session', JSON.stringify({
               type: 'staff',
               user: authRes.data.user,
@@ -201,22 +258,29 @@
             return;
           }
 
-          // 2. Cek login Siswa memakai kode kartu (atau NIS/NISN) di tabel siswa
-          const { data: siswa, error: siswaErr } = await supabase
+          // 3. Cek tabel public.siswa (id / kode kartu seperti 02JBH3)
+          const { data: siswa } = await supabase
             .from('siswa')
             .select('*')
-            .or(`kode_kartu.eq.${identifier},nis.eq.${identifier},nisn.eq.${identifier}`)
+            .ilike('id', identifier)
             .maybeSingle();
 
-          if (siswa && !siswaErr) {
-            const validPass = String(siswa.password || siswa.kode_kartu || siswa.nis || '');
-            if (password === validPass) {
+          if (siswa) {
+            const siswaData = parseJsonSafe(siswa.data);
+            const ok = await verifyCredential(password, siswaData, siswa.password);
+            const isCardMatch = password.toUpperCase() === String(siswa.id || '').toUpperCase();
+
+            if (ok || isCardMatch) {
               localStorage.setItem('jb1_session', JSON.stringify({
                 type: 'siswa',
-                siswa
+                id: siswa.id,
+                nama: siswa.nama || identifier,
+                kelas: siswa.kelas || '',
+                jurusan: siswa.jurusan || '',
+                data: siswaData
               }));
               msgBox.style.color = '#16a34a';
-              msgBox.textContent = `Selamat datang, ${siswa.nama || siswa.nama_siswa || identifier}!`;
+              msgBox.textContent = `Selamat datang, ${siswa.nama || identifier}!`;
               window.location.href = './public/siswa/index.html';
               return;
             }
