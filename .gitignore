@@ -1,9 +1,11 @@
-node_modules/
+cd /c/absensi-sekolah
+cat << 'EOF' > .gitignore
 .env
 .env.*
-!.env.example
+node_modules/
 data/
-uploads/
+suara/
 *.log
-.DS_Store
-Thumbs.db
+*.pem
+*.key
+EOF
