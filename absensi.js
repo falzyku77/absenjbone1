@@ -9,12 +9,17 @@ export async function fetchSiswa({ kelas = '', jurusan = '', search = '' } = {})
   if (kelas) query = query.eq('kelas', kelas);
   if (jurusan) query = query.eq('jurusan', jurusan);
   if (search) {
-    query = query.or(`nama_lengkap.ilike.%${search}%,nis.ilike.%${search}%,kode_kartu.ilike.%${search}%`);
+    const cleanSearch = search.replace(/[%_,]/g, ' ').trim();
+    if (cleanSearch) {
+      query = query.or(
+        `nama_lengkap.ilike.%${cleanSearch}%,nis.ilike.%${cleanSearch}%,kode_kartu.ilike.%${cleanSearch}%`
+      );
+    }
   }
 
   const { data, error } = await query;
   if (error) throw error;
-  return data;
+  return data ?? [];
 }
 
 export async function upsertSiswa(payload) {
@@ -38,7 +43,7 @@ export async function fetchJadwal(hari = '') {
 
   const { data, error } = await query;
   if (error) throw error;
-  return data;
+  return data ?? [];
 }
 
 export async function fetchAbsensiByTanggal(tanggal) {
@@ -63,7 +68,7 @@ export async function fetchAbsensiByTanggal(tanggal) {
     .order('waktu_catat', { ascending: false });
 
   if (error) throw error;
-  return data;
+  return data ?? [];
 }
 
 export async function catatAbsensi({ siswaId, tanggal, status, keterangan = '', jadwalId = null }) {
@@ -110,6 +115,5 @@ export async function exportAbsensiCsv(tanggal) {
     ].map(escapeCsv).join(','))
   ];
 
-  return lines.join('
-');
+  return lines.join('\n');
 }
