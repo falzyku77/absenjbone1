@@ -108,6 +108,7 @@
       font-size: 13px;
       min-height: 18px;
       color: #dc2626;
+      word-break: break-word;
     }
     footer {
       text-align: center;
@@ -300,6 +301,12 @@
               redirectTo('./public/siswa/index.html');
               return;
             }
+          }
+
+          if (akunError && !akun && !siswa) {
+            msgBox.style.color = '#dc2626';
+            msgBox.textContent = `Gagal membaca data akun: ${akunError.message}`;
+            return;
           }
 
           msgBox.style.color = '#dc2626';
