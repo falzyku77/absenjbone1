@@ -16,11 +16,15 @@ export async function signInWithUsernameOrEmail(identifier, password) {
 
   const { data: profile, error } = await supabase
     .from('profiles')
-    .select('email')
-    .eq('username', value.toLowerCase())
-    .single();
+    .select('email, username')
+    .ilike('username', value)
+    .maybeSingle();
 
-  if (error || !profile?.email) {
+  if (error) {
+    throw new Error(error.message || 'Gagal memeriksa data profil akun.');
+  }
+
+  if (!profile?.email) {
     throw new Error('Akun dengan username tersebut tidak ditemukan.');
   }
 
@@ -47,7 +51,7 @@ export async function getMyProfile() {
     .from('profiles')
     .select('*')
     .eq('id', user.id)
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
   return data;
