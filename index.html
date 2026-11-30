@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login - Absensi Kehadiran Siswa SMK Jakarta Barat 1</title>
   <style>
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
@@ -96,8 +96,12 @@
       font-weight: 600;
       cursor: pointer;
     }
-    button:hover {
+    button:hover:not(:disabled) {
       background: #172554;
+    }
+    button:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
     }
     #loginMessage {
       margin-top: 12px;
@@ -184,6 +188,10 @@
       return false;
     }
 
+    function redirectTo(targetUrl) {
+      window.location.assign(targetUrl);
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       const form = document.getElementById('loginForm');
       const userInput = document.getElementById('usernameInput');
@@ -211,11 +219,15 @@
 
         try {
           // 1. Cek tabel public.akun (Admin, OSIS, Guru, Kesiswaan, Walas)
-          const { data: akun } = await supabase
+          const { data: akun, error: akunError } = await supabase
             .from('akun')
             .select('*')
             .ilike('username', identifier)
             .maybeSingle();
+
+          if (akunError) {
+            console.warn('Cek tabel akun gagal:', akunError.message);
+          }
 
           if (akun) {
             const akunData = parseJsonSafe(akun.data);
@@ -231,7 +243,7 @@
               }));
               msgBox.style.color = '#16a34a';
               msgBox.textContent = `Selamat datang, ${akun.nama || akun.username}!`;
-              window.location.href = ROLE_REDIRECTS[role] || './public/admin/index.html';
+              redirectTo(ROLE_REDIRECTS[role] || './public/admin/index.html');
               return;
             }
           }
@@ -254,16 +266,20 @@
 
             msgBox.style.color = '#16a34a';
             msgBox.textContent = 'Login berhasil! Mengalihkan...';
-            window.location.href = ROLE_REDIRECTS[role] || './public/admin/index.html';
+            redirectTo(ROLE_REDIRECTS[role] || './public/admin/index.html');
             return;
           }
 
           // 3. Cek tabel public.siswa (id / kode kartu seperti 02JBH3)
-          const { data: siswa } = await supabase
+          const { data: siswa, error: siswaError } = await supabase
             .from('siswa')
             .select('*')
             .ilike('id', identifier)
             .maybeSingle();
+
+          if (siswaError) {
+            console.warn('Cek tabel siswa gagal:', siswaError.message);
+          }
 
           if (siswa) {
             const siswaData = parseJsonSafe(siswa.data);
@@ -281,7 +297,7 @@
               }));
               msgBox.style.color = '#16a34a';
               msgBox.textContent = `Selamat datang, ${siswa.nama || identifier}!`;
-              window.location.href = './public/siswa/index.html';
+              redirectTo('./public/siswa/index.html');
               return;
             }
           }
